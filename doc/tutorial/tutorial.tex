@@ -1,0 +1,803 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue]{hyperref}
+
+\graphicspath{{figures/}}
+
+% A key on the keyboard.
+\newcommand{\key}[1]{{\setlength{\fboxsep}{1.5pt}\fbox{\footnotesize\sffamily #1}}}
+% A Lisp Machine key and the PC key that produces it.
+\newcommand{\lkey}[2]{\key{#1} (PC \key{#2})}
+% Code typed to Lisp or to a shell.
+\DefineVerbatimEnvironment{code}{Verbatim}{xleftmargin=2em,fontsize=\small}
+% A screen picture. #1 = options for \includegraphics, #2 = file, #3 = caption, #4 = label
+\newcommand{\screen}[4]{%
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[#1]{#2}
+    \caption{#3}\label{#4}
+  \end{figure}}
+
+\title{A Tutorial on Using the LMI Lambda Lisp Machine\\[0.5ex]
+       \large under the LambdaDelta emulator}
+\author{}
+\date{December 2026}
+
+\sloppy
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+%----------------------------------------------------------------------
+\section{Introduction}
+
+This tutorial takes you from a fresh checkout of this repository to
+writing, compiling, saving and debugging Lisp programs on an emulated LMI
+Lambda. It assumes you know some Lisp and have never used a Lisp Machine.
+It does not cover building the emulator, installing a machine from tape or
+setting up the network; the top-level \texttt{README.md} covers those.
+
+Everything here was done on the ready-made machine in
+\texttt{installed/lama}: Lambda Release~5.0, System 130.12, host name
+LAMA. The pictures are screenshots of that machine. The other machines in
+the repository (the plain Release~5.0 image, Bogodyne ZetaLisp and the 2017
+kit) work the same way once they have a file system, but their version
+numbers and a few details differ.
+
+Two conventions are used throughout.
+
+\begin{itemize}
+\item The Lambda keyboard has keys a PC keyboard lacks. A Lisp Machine key
+  is written like \key{Abort}, and the first time it appears the PC key
+  that produces it is given, like \lkey{Abort}{Page Up}.
+  Section~\ref{sec:keys} has the whole table.
+\item \key{Control}-\key{X} means hold Control and press X.
+  \key{Meta}-\key{X} is the same with the Meta key, which is the
+  \emph{left} Alt key on a PC. \key{System} \key{E} means press and release
+  System, then press E.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Starting the machine}
+
+Build the emulator as the README describes (\texttt{autoreconf -i},
+\texttt{./configure}, \texttt{make}). Then, from the top of the tree, unpack
+the ready-made machine and start it:
+
+\begin{code}
+mkdir -p disks
+xz -dc installed/lama/disk.img.xz > disks/disk.img
+cp installed/lama/CMOS.RAM installed/lama/RTC.RAM installed/ulambda.lmc-sym .
+cp examples/ld.conf ld.conf
+src/lam -a
+\end{code}
+
+The first four commands are needed only once. \texttt{disks/disk.img} is the
+Lambda's disk; everything you save on the Lisp Machine is kept in that one
+file, so copy it if you want a backup. If the emulator was built with
+libyaml it reads \texttt{lam.yml} instead of \texttt{ld.conf}; see the
+README.
+
+A window opens. With \texttt{-a} the emulator types the boot command for
+you: the System Diagnostic Unit (SDU) loads the microcode
+(Figure~\ref{fig:newboot}) and then Lisp starts. This takes about 20
+seconds. Without \texttt{-a} you get the SDU prompt \texttt{>>}; type
+\texttt{newboot}, press Enter, and at the \texttt{Command:} prompt type
+\texttt{boot}.
+
+A message \texttt{ether\_init(): Operation not permitted} in the terminal
+only means there is no network. Nothing in this tutorial needs one.
+
+\screen{width=0.6\textwidth,trim=0 20 230 0,clip}{newboot}
+  {The SDU booting the Lambda.}{fig:newboot}
+
+\subsection{What is on the screen}
+
+When Lisp is up you see Figure~\ref{fig:listener} (without the typing). The
+big window is a \emph{Lisp Listener}, a window that reads Lisp forms,
+evaluates them and prints the results. The first lines are the
+\emph{herald}: the release, the versions of the loaded systems, and the
+machine's name.
+
+The three lines at the bottom belong to the system, not the window:
+
+\begin{itemize}
+\item The name of the selected window, here \texttt{Lisp Listener 1}.
+\item The \emph{mouse documentation line}, in reverse video. It says what
+  the mouse buttons would do where the mouse is now.
+\item The \emph{who line}: date and time, the logged-in user, the current
+  package (\texttt{USER:}) and what the current process is doing.
+  \texttt{Keyboard} means it is waiting for you to type; \texttt{Run} means
+  it is busy.
+\end{itemize}
+
+\screen{width=0.85\textwidth}{listener}
+  {The Lisp Listener after boot, with the forms from
+   Section~\ref{sec:listener} typed in.}{fig:listener}
+
+\subsection{The mouse}
+
+Press \key{F10} to hand the PC mouse to the Lambda, and \key{F10} again to
+get it back. Clicking inside the window also captures it. You can do nearly
+everything in this tutorial from the keyboard, but the mouse is how you
+reach the \emph{System Menu}: click the right button over the background of
+a window, as the mouse documentation line says. The System Menu creates,
+moves, reshapes and kills windows and starts programs.
+
+%----------------------------------------------------------------------
+\section{The keyboard}\label{sec:keys}
+
+Table~\ref{tab:keys} lists the Lambda keys used in this tutorial and the PC
+keys that produce them. The README has the full mapping and explains how to
+change it.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lll}
+\toprule
+Lambda key & PC key & Use \\
+\midrule
+System      & F1          & Select a program (Section~\ref{sec:programs}) \\
+Network     & F2          & Commands for remote-login windows \\
+Status      & F3          & Show the input history \\
+Terminal    & F4          & Window and screen commands (Section~\ref{sec:programs}) \\
+Help        & F5          & Help for whatever program you are in \\
+Clear Input & F6          & Throw away the line you are typing \\
+Break       & F7          & Enter a read-eval-print loop inside the program \\
+Abort       & Page Up     & Stop what is happening; return to command level \\
+Resume      & Page Down   & Continue after an error or a break \\
+End         & End         & Finish a multi-line entry \\
+Altmode     & Esc         & Ends an incremental search in the editor \\
+Rubout      & Backspace   & Delete the character before the cursor \\
+Control     & Ctrl (left) & \\
+Meta        & Alt (left)  & \\
+Super       & Alt (right) & Used for the debugger's choices, e.g.\ Super-A \\
+Hyper       & Menu        & \\
+Greek       & Ctrl (right) & \\
+\bottomrule
+\end{tabular}
+\caption{Lambda keys and the PC keys that produce them.}\label{tab:keys}
+\end{table}
+
+Some keys are taken by the emulator and never reach Lisp:
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{F10}  & capture or release the mouse \\
+\key{F11}  & stop Lisp and return to the SDU's boot program \\
+\key{F12}  & switch to the next tape image \\
+\end{tabular}
+
+The \key{[} and \key{]} keys type parentheses without Shift (and brackets
+with Shift), which saves a great deal of shifting when writing Lisp.
+Shift-9 and Shift-0 type parentheses too.
+
+Three keys are worth learning before anything else:
+
+\begin{description}
+\item[\lkey{Abort}{Page Up}] gets you out of nearly anything: a runaway
+  computation, a prompt you did not want, the debugger. If one press is not
+  enough, press it again.
+\item[\lkey{Help}{F5}] works almost everywhere and describes the commands
+  of the program you are in.
+\item[\lkey{Clear Input}{F6}] discards a half-typed form.
+\end{description}
+
+%----------------------------------------------------------------------
+\section{The Lisp Listener}\label{sec:listener}
+
+Type a form. Lisp evaluates it the moment you type the closing parenthesis;
+there is no need to press Enter.
+
+\begin{code}
+(+ 1 2)
+3
+
+(defun fact (n) (if (< n 2) 1 (* n (fact (1- n)))))
+FACT
+
+(fact 30)
+265252859812191058636308480000000
+
+(* 2 *)
+530505719624382117272616960000000
+\end{code}
+
+The variable \texttt{*} holds the value of the last form, as in the last
+line above. Integers are of unlimited size.
+
+\subsection{This is Zetalisp}
+
+The herald says \texttt{Reading in base 10 in package USER with standard
+Zetalisp readtable}. Zetalisp is the dialect Common Lisp grew out of, and
+most simple Common Lisp works unchanged. The difference you will meet first
+is that \texttt{/} is the quoting character in Zetalisp, so division is
+written \texttt{//}:
+
+\begin{code}
+(// 10 2)
+5
+\end{code}
+
+The Lisp language itself is documented in \texttt{doc/mit-lisp-machine-manual}
+(the MIT Lisp Machine Manual, one PDF per chapter) and in
+\texttt{doc/lmi/LISP\_2.pdf} and \texttt{LISP\_3.pdf}.
+
+\subsection{Editing what you type}
+
+Until the form is complete you can edit it. \key{Rubout} (Backspace)
+deletes backwards, and the usual Emacs keys work: \key{Control}-\key{A} and
+\key{Control}-\key{E} for the ends of the line, \key{Control}-\key{B} and
+\key{Control}-\key{F} to move, \key{Control}-\key{D} to delete.
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{Control}-\key{C}   & bring back the last form you typed, to edit or run again \\
+\key{Status} (F3)       & list the forms you have typed \\
+\key{Clear Input} (F6)  & discard the form being typed \\
+\key{Control}-\key{L}   & clear the window \\
+\key{Abort} (Page Up)   & stop a running form and return to top level \\
+\end{tabular}
+
+When output fills the window, \texttt{**MORE**} appears at the bottom; press
+the space bar to go on.
+
+\subsection{Logging in}
+
+Nothing requires you to log in, but files you write are marked with your
+name and the editor uses your home directory as its default, so do it:
+
+\begin{code}
+(login 'guest)
+T
+\end{code}
+
+The name appears in the who line. Any name will do. Your home directory is
+the directory of the same name on the machine's own file system, here
+\texttt{LAMA:~GUEST;}. It does not exist yet; Section~\ref{sec:files} creates
+it. If it holds a file \texttt{LISPM.INIT}, \texttt{login} loads it, which
+is where personal customizations go. (In a file, create a variable with
+\texttt{defvar} before you \texttt{setq} it; setting an undeclared variable
+from a file is an error.) \texttt{(logout)} undoes the login.
+
+%----------------------------------------------------------------------
+\section{Getting help}
+
+The system documents itself, and it is quicker to ask it than to look in a
+manual.
+
+\begin{description}
+\item[\lkey{Help}{F5}] describes the program you are in.
+\item[\key{Terminal} \key{Help} {\normalfont (F4, F5)}] lists the Terminal
+  commands and the function keys (Figure~\ref{fig:termhelp}).
+\item[\key{System} \key{Help} {\normalfont (F1, F5)}] lists the programs
+  you can select (Figure~\ref{fig:syshelp}).
+\end{description}
+
+From Lisp:
+
+\begin{code}
+(apropos "print-disk")     ; symbols whose names contain a string
+(arglist 'listf)           ; a function's arguments
+(documentation 'listf)     ; its documentation string
+(describe 'fact)           ; everything known about an object
+(disassemble 'square)      ; the compiled code of a function
+\end{code}
+
+\texttt{apropos} searches every package and can take several seconds.
+
+While typing a call, \key{Control}-\key{Shift}-\key{A} prints the argument
+list of the function you are calling without disturbing your typing, and
+\key{Control}-\key{Shift}-\key{D} prints its documentation. In
+Figure~\ref{fig:help} the line beginning \texttt{COMPILE-FILE:} appeared when
+Control-Shift-A was pressed after typing \verb|(compile-file |. Both keys
+work in the editor too.
+
+\screen{width=0.85\textwidth,trim=0 280 0 0,clip}{help}
+  {\texttt{apropos}, \texttt{arglist} and \texttt{documentation}, then
+   Control-Shift-A and Control-Shift-D, then the Status key.}{fig:help}
+
+\screen{width=0.85\textwidth}{terminal-help}
+  {Terminal Help: the Terminal commands and the function keys.}{fig:termhelp}
+
+%----------------------------------------------------------------------
+\section{Programs and windows}\label{sec:programs}
+
+A Lisp Machine runs many programs at once, each in its own window and
+its own process. One window at a time is \emph{selected}: it gets what you
+type. The \key{System} key selects a program by a letter
+(Figure~\ref{fig:syshelp}):
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{System} \key{L} & Lisp Listener \\
+\key{System} \key{E} & Zmacs, the editor (Section~\ref{sec:zmacs}) \\
+\key{System} \key{I} & Inspector (Section~\ref{sec:inspector}) \\
+\key{System} \key{P} & Peek, the system status display (Section~\ref{sec:peek}) \\
+\key{System} \key{B} & Tape utility, for backup tapes \\
+\key{System} \key{M} & ZMail \\
+\key{System} \key{C} & Converse, for messages between users \\
+\key{System} \key{T} & Telnet \\
+\end{tabular}
+
+The first time you select a program its window is created; after that the
+same key returns to it, with everything as you left it. Switching away does
+not stop a program: you can start a long compilation in the Listener and go
+and edit. \key{System} \key{Control}-\emph{letter} makes a second window of
+that kind, for example a second Listener.
+
+\screen{width=0.85\textwidth,trim=0 520 0 0,clip}{system-help}
+  {System Help: the programs the System key selects.}{fig:syshelp}
+
+The \key{Terminal} key (F4) is for commands about the screen and windows.
+The useful ones at first:
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{Terminal} \key{S}        & select the previously selected window (switch back) \\
+\key{Terminal} \key{0} \key{S} & select a window that is waiting to tell you something \\
+\key{Terminal} \key{C}        & switch the screen between white-on-black and black-on-white \\
+\key{Terminal} \key{M}        & turn \texttt{**MORE**} pauses on or off for this window \\
+\key{Terminal} \key{Rubout}   & do nothing (if you pressed Terminal by accident) \\
+\end{tabular}
+
+When a background window wants attention, a message such as
+\texttt{Process \ldots\ wants to type out} appears in the mouse
+documentation line; \key{Terminal} \key{0} \key{S} takes you to it.
+
+%----------------------------------------------------------------------
+\section{Files}\label{sec:files}
+
+\subsection{Pathnames}
+
+The Lambda's own file system is on the host called \texttt{LM} (the machine
+also answers to its own name, \texttt{LAMA}). A full pathname looks like
+
+\begin{code}
+LM: GUEST; HELLO.LISP#3
+\end{code}
+
+that is, host, directory, name, type and version. Directories end with a
+semicolon; subdirectories are separated by periods, as in
+\texttt{LM:~L.SYS;}. The root directory is \texttt{\textasciitilde;}. Case
+does not matter.
+
+Every file has a \emph{version number}. Saving a file does not overwrite it;
+it writes a new file with the next higher version. Leave the version off, or
+write \texttt{\#>}, to mean the newest. Old versions stay until you delete
+them.
+
+\subsection{Creating a directory and looking around}
+
+Create your home directory and list the root:
+
+\begin{code}
+(fs:create-directory "lm:guest;")
+T
+
+(listf "lm:~;")
+LAMA: ~; *.*#*
+Free=1222, Reserved=1, Used=58777 (8 pages used in ~;)
+      GUEST.DIRECTORY #1   0   DIRECTORY !   12/19/26 08:12:15   GUEST
+      L.DIRECTORY     #1   5   DIRECTORY !   08/17/21 23:40:35   lispm
+\end{code}
+
+The \texttt{L} directory holds the sources of the whole system, so
+\texttt{(listf "lm:l;")} is a good place to start exploring. Notice
+\texttt{Free=1222}: the LAMA file system is nearly full of system sources,
+with about 1200 blocks left. That is plenty for your own programs but not
+for large files.
+
+\subsection{File functions}
+
+Section~\ref{sec:zmacs} creates \texttt{HELLO.LISP}. Once it exists, these
+functions work on it (Figure~\ref{fig:files}):
+
+\begin{code}
+(viewf "lm:guest;hello.lisp")                           ; print a file
+(copy-file "lm:guest;hello.lisp" "lm:guest;copy.lisp")
+(renamef "lm:guest;copy.lisp" "lm:guest;other.lisp")
+(deletef "lm:guest;other.lisp")
+(probef "lm:guest;hello.lisp")                          ; does it exist?
+\end{code}
+
+A deleted file is only marked as deleted. \texttt{undeletef} brings it back,
+until the directory is \emph{expunged}, which frees the space for good:
+
+\begin{code}
+(fs:expunge-directory "lm:guest;")
+\end{code}
+
+\screen{width=0.85\textwidth,trim=0 180 0 0,clip}{files}
+  {Running, compiling and loading \texttt{HELLO}, then the file
+   functions.}{fig:files}
+
+%----------------------------------------------------------------------
+\section{Zmacs, the editor}\label{sec:zmacs}
+
+Zmacs is an Emacs. If you know Emacs you know most of the keys already. Press \key{System} \key{E}.
+
+The Zmacs window has a large editing area and, at the bottom, a
+\emph{mode line} naming the buffer and a small area where prompts and
+messages appear.
+
+\subsection{Writing a file}
+
+Press \key{Control}-\key{X} \key{Control}-\key{F} (Find File), type
+\texttt{lm:guest;hello.lisp} and press Enter. The file does not exist, so
+you get an empty buffer for it. (If the directory does not exist Zmacs says
+\texttt{Directory not found}; create it as in Section~\ref{sec:files}.)
+
+Type the following. \key{Tab} indents the current line correctly, and Zmacs
+flashes the matching parenthesis as you close each one.
+
+\begin{code}
+;;; -*- Mode:LISP; Package:USER; Base:10 -*-
+
+(defun hello (name)
+  (format t "~&Hello, ~A!~%" name))
+
+(defun square (x)
+  (* x x))
+\end{code}
+
+The first line is the file's \emph{attribute list}. It tells the editor,
+the compiler and the loader which mode, package and number base the file
+uses. Every Lisp file should have one.
+
+\subsection{Compiling from the editor}
+
+With the cursor inside or just after a function, press
+\key{Control}-\key{Shift}-\key{C}. Zmacs compiles that one function into the
+running Lisp and reports \texttt{Compiling SQUARE -- compiled.}
+(Figure~\ref{fig:zmacs}). The function is usable at once: press
+\key{System} \key{L} and try \texttt{(square 12)}. This
+edit--compile--try loop, one function at a time with nothing restarted, is
+the normal way to work.
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{Control}-\key{Shift}-\key{C} & compile the function at the cursor (or the region) \\
+\key{Control}-\key{Shift}-\key{E} & evaluate it instead, without compiling \\
+\key{Meta}-\key{X} \texttt{Compile Buffer} & compile everything in the buffer \\
+\key{Meta}-\key{Z} & compile the buffer and return to where you came from \\
+\end{tabular}
+
+\key{Meta}-\key{X} runs a command by name. You need type only enough of
+each word to be unambiguous, then Enter.
+
+\screen{width=0.85\textwidth}{zmacs}
+  {Zmacs after compiling \texttt{SQUARE} with Control-Shift-C. The star in
+   the mode line means the buffer has unsaved changes.}{fig:zmacs}
+
+\subsection{Saving}
+
+\key{Control}-\key{X} \key{Control}-\key{S} saves the buffer:
+
+\begin{code}
+Written: LAMA: GUEST; HELLO.LISP#1 -- 146 characters.
+\end{code}
+
+Each later save writes \texttt{\#2}, \texttt{\#3} and so on. On the first
+save Zmacs adds \texttt{Readtable:ZL} to the attribute list, recording that
+the file is Zetalisp.
+
+\subsection{Finding definitions}
+
+\key{Meta}-\key{.} asks for a function name and takes you to its
+definition, reading the file in if necessary. With the system sources on
+the disk, as they are on LAMA, this works for the whole system: try
+\key{Meta}-\key{.} \texttt{listf}. It is the best way to learn how the
+system works.
+
+\subsection{Everyday commands}
+
+\begin{longtable}{@{\hspace{2em}}ll}
+\key{Control}-\key{F} \key{Control}-\key{B} & forward, back one character \\
+\key{Control}-\key{N} \key{Control}-\key{P} & next, previous line \\
+\key{Control}-\key{A} \key{Control}-\key{E} & start, end of line \\
+\key{Meta}-\key{F} \key{Meta}-\key{B} & forward, back one word \\
+\key{Control}-\key{Meta}-\key{F} \key{Control}-\key{Meta}-\key{B} & forward, back one Lisp expression \\
+\key{Control}-\key{Meta}-\key{A} \key{Control}-\key{Meta}-\key{E} & start, end of the current function \\
+\key{Meta}-\key{<} \key{Meta}-\key{>} & start, end of the buffer \\
+\key{Control}-\key{V} \key{Meta}-\key{V} & next, previous screenful \\
+\key{Control}-\key{D} \key{Rubout} & delete forward, backward \\
+\key{Control}-\key{K} & kill to the end of the line \\
+\key{Control}-\key{Space} & set the mark \\
+\key{Control}-\key{W} \key{Meta}-\key{W} & kill, copy the region \\
+\key{Control}-\key{Y} & yank back what was killed \\
+\key{Control}-\key{S} \key{Control}-\key{R} & search forward, backward; \key{Altmode} (Esc) ends it \\
+\key{Control}-\key{Meta}-\key{Q} & re-indent the expression after the cursor \\
+\key{Control}-\key{X} \key{Control}-\key{F} & find (open) a file \\
+\key{Control}-\key{X} \key{Control}-\key{S} & save the buffer \\
+\key{Control}-\key{X} \key{B} & switch to another buffer \\
+\key{Control}-\key{X} \key{Control}-\key{B} & list the buffers \\
+\key{Control}-\key{X} \key{D} & Dired, the directory editor \\
+\key{Abort} (Page Up) & cancel the command or prompt in progress \\
+\end{longtable}
+
+\subsection{Help in Zmacs}
+
+\key{Help} (F5) prompts with
+\texttt{Options are C,D,L,A,U,V,W}. The two to remember:
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{Help} \key{A} & apropos: list the commands whose names contain a word, with their keys \\
+\key{Help} \key{C} & describe what a key does \\
+\end{tabular}
+
+For example, \key{Help} \key{A} \texttt{compile} lists every compile command.
+The editor's manuals are in \texttt{doc/lmi/EDITORS.pdf}.
+
+\subsection{Dired}
+
+\key{Control}-\key{X} \key{D} lists a directory in a buffer
+(the same listing \texttt{listf} prints). Move to a file and press
+\key{E} to edit it, \key{D} to mark it for deletion, \key{U} to remove the
+mark and \key{Q} to leave, carrying out the deletions. \key{Help} lists the
+rest.
+
+%----------------------------------------------------------------------
+\section{Compiling and loading files}
+
+Compiling a function from the editor changes only the running Lisp. To get
+a program back after the machine is restarted, compile its file and load
+the result:
+
+\begin{code}
+(compile-file "lm:guest;hello")
+#<FS::LM-PATHNAME "LAMA: GUEST; HELLO.QFASL#1">
+
+(load "lm:guest;hello")
+Loading LAMA: GUEST; HELLO.QFASL#> into package USER
+\end{code}
+
+\texttt{compile-file} reads \texttt{HELLO.LISP} and writes
+\texttt{HELLO.QFASL}, the compiled form. \texttt{load} with no file type
+loads the QFASL if there is one and the source otherwise
+(Figure~\ref{fig:files}). Put a \texttt{load} form in your
+\texttt{LISPM.INIT} to have a program loaded each time you log in.
+
+\subsection{Systems}
+
+A program of several files is described once with \texttt{defsystem} and
+then built with \texttt{make-system}, which compiles only the files that
+have changed and loads them in the right order:
+
+\begin{code}
+(defsystem hello
+  (:pathname-default "lm:guest;")
+  (:module main ("hello"))
+  (:compile-load main))
+
+(make-system 'hello :compile)
+\end{code}
+
+\texttt{make-system} lists the files it is about to compile or load and
+asks before going ahead. The Lisp system itself is built this way; the README shows
+\texttt{(make-system 'system)}. See chapter~28 of the MIT manual,
+``Maintaining Large Systems''.
+
+%----------------------------------------------------------------------
+\section{Errors and the debugger}
+
+Errors do not end your program. They stop it where it is and put you in the
+debugger, with the program's state intact.
+
+Type \texttt{(square foo)}. \texttt{FOO} has no value. Because the error is
+in the form you typed, Lisp first asks
+
+\begin{code}
+>>TRAP: The variable FOO is unbound.
+Enter the debugger (No means abort instead)? (Y or N)
+\end{code}
+
+Answer \key{N} to drop the form and carry on, which is usually what you
+want for a typing mistake. Answer \key{Y} to see the debugger
+(Figure~\ref{fig:debugger}). It shows the error, the function it happened
+in with its arguments, and a list of the ways to proceed, each on a
+\key{Super} key (the \emph{right} Alt key). The prompt is an arrow.
+
+\screen{width=0.85\textwidth,trim=0 180 0 0,clip}{debugger}
+  {Two errors. The first is resumed with a new value, the second
+   aborted.}{fig:debugger}
+
+In the figure:
+
+\begin{enumerate}
+\item \key{Control}-\key{B} printed a \emph{backtrace}, the chain of calls
+  that led to the error.
+\item \lkey{Resume}{Page Down} chose the first way to proceed. The debugger
+  asked for a form to use instead of \texttt{FOO}'s value; \texttt{5} was
+  typed, the computation went on from where it stopped, and
+  \texttt{(square foo)} returned 25.
+\item \texttt{(square 'a)} failed inside the compiled function
+  \texttt{SQUARE}, so the debugger was entered directly. It names the
+  function and the file it came from, and shows that the argument
+  \texttt{X} was \texttt{A}.
+\item \lkey{Abort}{Page Up} gave up and returned to top level.
+\end{enumerate}
+
+Debugger commands:
+
+\begin{tabular}{@{\hspace{2em}}ll}
+\key{Abort} (Page Up)   & give up; return to top level \\
+\key{Resume} (Page Down) & proceed in the first way offered \\
+\key{Super}-\key{A}, \key{Super}-\key{B}, \ldots & proceed in the way listed \\
+\key{Control}-\key{B}   & backtrace \\
+\key{Control}-\key{N}   & look at the caller's frame \\
+\key{Control}-\key{P}   & go back towards the frame of the error \\
+\key{Control}-\key{L}   & clear the window and show the error again \\
+\key{Help} (F5)         & help; it asks for a topic \\
+\end{tabular}
+
+At the arrow you can also type any Lisp form. It is evaluated in the context
+of the error, so you can look at variables or call functions before
+deciding what to do.
+
+If you get an error while in the debugger you are in a second level of the
+debugger, and \key{Abort} returns to the first. Press \key{Abort} until you
+see \texttt{Back to top level}.
+
+Two more keys act on a running program rather than a stopped one:
+\lkey{Break}{F7} gives you a read-eval-print loop in the middle of it
+(\key{Resume} continues it), and \key{Meta}-\key{Break} forces it into the
+debugger, which is how to find out what a program that seems stuck is
+doing.
+
+%----------------------------------------------------------------------
+\section{Flavors and the Inspector}\label{sec:inspector}
+
+\emph{Flavors} is the Lisp Machine's object system, and the window system
+is built from it. A flavor is a class, its instances receive
+\emph{messages}, and a \emph{method} handles a message:
+
+\begin{code}
+(defflavor ship (x y) () :settable-instance-variables)
+
+(defmethod (ship :move) (dx dy)
+  (incf x dx)
+  (incf y dy)
+  (list x y))
+
+(setq s (make-instance 'ship :x 0 :y 0))
+(send s :move 3 4)
+(3 4)
+(send s :x)
+3
+(describe s)
+\end{code}
+
+\texttt{:settable-instance-variables} gives each instance variable a
+message that reads it (\texttt{:x}) and one that sets it (\texttt{:set-x}),
+and lets \texttt{make-instance} initialize it. Figure~\ref{fig:flavors}
+shows the result. Chapter~21 of the MIT manual covers flavors.
+
+\screen{width=0.85\textwidth,trim=0 460 0 0,clip}{flavors}
+  {Defining and using a flavor.}{fig:flavors}
+
+\subsection{The Inspector}
+
+The Inspector is a window for looking around inside data structures.
+\texttt{(inspect s)} opens it on an object (Figure~\ref{fig:inspector});
+\key{System} \key{I} selects an Inspector of its own, where you type a form
+to inspect its value.
+
+The bottom pane shows the object. Everything in it is mouse-sensitive: click
+on a component to inspect that in turn. The earlier objects move up into the
+panes above, and the top right pane keeps a history you can click on to go
+back. \key{Help} describes the rest.
+
+To leave an Inspector started with \texttt{inspect}, click \texttt{Exit} in
+its menu, or press \lkey{Abort}{Page Up}. Until you do, the Listener that
+called it is waiting.
+
+\screen{width=0.85\textwidth}{inspector}
+  {The Inspector looking at an instance of \texttt{SHIP}.}{fig:inspector}
+
+%----------------------------------------------------------------------
+\section{Peek}\label{sec:peek}
+
+\key{System} \key{P} selects Peek, which shows what the machine is doing and
+keeps the display up to date. It starts with its help text; press a letter
+to choose a display. \key{P} shows the processes
+(Figure~\ref{fig:peek}), \key{A} the storage areas, \key{M} memory use,
+\key{W} the windows and \key{F} the file system connections. \key{Help}
+lists them all.
+
+\screen{width=0.85\textwidth}{peek}
+  {Peek showing the processes.}{fig:peek}
+
+%----------------------------------------------------------------------
+\section{Keeping your work}
+
+There are two different things to keep, and they are kept in different
+ways.
+
+\textbf{Files} are written to the disk image as you save them, and are
+there the next time you boot. This is all most work needs: keep your
+programs in files, and load them when you start.
+
+\textbf{The Lisp world} --- every function defined, every variable set,
+every window open --- lives in memory and is gone when the emulator exits.
+The world that boots is a snapshot stored in a disk partition called a
+\emph{band}. \texttt{(print-disk-label)} lists the partitions
+(Figure~\ref{fig:label}). The \texttt{LOD} partitions are bands and the
+\texttt{LMC} partitions hold microcode; the stars mark the ones that boot.
+
+\screen{width=0.85\textwidth,trim=0 260 0 0,clip}{disk-label}
+  {The disk label of the LAMA machine.}{fig:label}
+
+You can save the running world into a band, so that what you have loaded is
+already there after booting:
+
+\begin{code}
+(si:disk-save "LOD1")
+(si:set-current-band "LOD1")
+\end{code}
+
+\texttt{disk-save} asks for confirmation and writes the world to the band;
+\texttt{set-current-band} makes that band the one that boots. Be careful
+with \texttt{disk-save}: it \emph{overwrites} the band
+you name. On LAMA, \texttt{LOD2} is the band you are running (System
+130.12) and \texttt{LOD1} is the older unpatched one (130.0), so
+\texttt{LOD1} is the one to give up. Save from a freshly booted world with
+no editor buffers or other windows open, and copy
+\texttt{disks/disk.img} first, so that a mistake costs nothing. If a saved
+band will not boot, press \key{F11} and use the boot program to start the
+other one.
+
+%----------------------------------------------------------------------
+\section{Shutting down}
+
+Save your editor buffers first. Zmacs's \key{Meta}-\key{X}
+\texttt{Save All Files} saves the changed buffers.
+
+Then close the emulator's window. That is the same as switching the machine
+off: the disk image is already up to date, and the SDU's settings are
+written to \texttt{CMOS.RAM} and \texttt{RTC.RAM}. Do not stop the
+emulator with Control-C in the terminal, which skips that step.
+
+You can also shut down from Lisp. This emulator ends when a particular
+value is written to an empty NuBus slot, so define
+
+\begin{code}
+(defun quit ()
+  (si:%nubus-write #xFE 0 #x51554954))
+\end{code}
+
+and \texttt{(quit)} closes the emulator as closing the window does. Put the
+definition in your \texttt{LISPM.INIT}, or keep it in a saved band, to have
+it always.
+
+To restart Lisp without leaving the emulator, press \key{F11} to return to
+the boot program and type \texttt{boot} at its \texttt{Command:} prompt.
+
+%----------------------------------------------------------------------
+\section{Where to go next}
+
+\begin{itemize}
+\item \texttt{doc/lmi/BASICS.pdf} --- LMI's ``Basics'' binder, which
+  includes its \emph{Introduction to the Lambda}.
+\item \texttt{doc/lmi/EDITORS.pdf} --- the Zmacs manuals.
+\item \texttt{doc/mit-lisp-machine-manual} --- the Lisp language and the
+  system's programming interfaces, a chapter per file.
+\item \texttt{doc/lmi/LISP\_2.pdf}, \texttt{LISP\_3.pdf} --- LMI's Lisp
+  manual, volumes 2 and 3 (the MIT manual stands in for volume~1).
+\item \texttt{doc/lmi/RELEASE\_NOTES.pdf} --- what changed from release to
+  release.
+\item The system sources, on the machine under \texttt{LM:~L;}. With
+  \key{Meta}-\key{.} every function in the system is one keystroke from its
+  definition.
+\item \texttt{README.md} --- the emulator, the network, installing a
+  machine from tape, and rebuilding the Lisp system and microcode.
+\end{itemize}
+
+\end{document}
